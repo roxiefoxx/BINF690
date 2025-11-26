@@ -1,0 +1,72 @@
+---
+title: "BINF690 Assignment 4"
+author: "R. Aniceto"
+output: pdf_document
+---
+
+# Problem 9.9
+
+Use Gaussian Elimination (GE) to solve:
+$$
+\left[
+\begin{array}{rrr|r}
+8 & 2 & -2 & 8 \\
+10 & 2 &  4 & 16 \\
+12 & 2 &  2 & 16
+\end{array}
+\right]
+$$
+Follow example pseudocode from lectures
+
+## Code for Forward Elimination
+```{r}
+forward_elimination <- function(A, b) {
+  n <- nrow(A)
+  Ab <- cbind(A, b)
+  for (k in 1:(n-1)) {       # pivot equation
+    for (i in (k+1):n) {     # all equations below pivot
+      if (Ab[k, k] == 0) stop
+      factor <- Ab[i, k] / Ab[k, k]
+      Ab[i, k:ncol(Ab)] <- Ab[i, k:ncol(Ab)] - factor * Ab[k, k:ncol(Ab)]
+    }
+  }
+  Ab
+}
+```
+
+## Code for Backwards Substitution
+```{r}
+back_substitution <- function(U, y) {
+  n <- nrow(U)
+  x <- numeric(n)
+  for (i in n:1) {
+    sum_known <- if (i < n) sum(U[i, (i+1):n] * x[(i+1):n]) else 0
+    x[i] <- (y[i] - sum_known) / U[i, i]
+  }
+  x
+}
+
+```
+
+```{r}
+gauss_solve <- function(A, b) {
+  Ab <- forward_elimination(A, b)
+  n <- nrow(A)
+  U <- Ab[, 1:n, drop = FALSE]
+  y <- Ab[, n + 1]
+  back_substitution(U, y)
+}
+```
+
+```{r}
+# Assignment 9.9
+A <- matrix(c(8, 2, -2,
+              10, 2, 4,
+              12, 2, 2), nrow = 3, byrow = TRUE)
+b <- c(8, 16, 16)
+
+
+x <- gauss_solve(A, b)
+x
+```
+

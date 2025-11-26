@@ -1,0 +1,195 @@
+---
+title: "BINF690 Homework 9"
+author: "R. Aniceto"
+output: pdf_document
+---
+# I. Power Method Overview 
+
+$$\begin{bmatrix} 2 - \lambda & 8 & 10 \\ 8 & 4 - \lambda & 5 \\10 & 5 & 7 - \lambda
+\end{bmatrix} , A= \begin{bmatrix}
+2 & 8 & 10 \\ 8 & 4 & 5 \\ 10 & 5 & 7 
+\end{bmatrix}$$
+
+## First, Let's Find the Determinant
+
+A lot of information can be gained by computing the determinant that will save a lot of headache later.
+
+If $det(A) = 0$, then:
+
+- At least one eigenvalue is 0
+
+- The system $Ax=b$ has no solution or infinite solutions
+
+- No inverse exists
+
+If $det(A) \neq 0$, then:
+
+- All eigenvalues are non-zero
+
+- The system $Ax=b$ has a unique solution
+
+- An inverse $A^{-1}$ exists
+
+```{r}
+# Using base R function
+A <- matrix(c(
+  2, 8, 10,
+  8, 4, 5,
+  10, 5, 7
+), nrow = 3, byrow = TRUE)
+
+det(A)
+```
+```{r}
+# Using GE to find determinant
+source('gaussian_elimination.r')
+
+my_det <- function(A) {
+  n <- nrow(A)
+  dummy_b <-rep(0,n)
+  
+  Ab <-forward_elimination(A,dummy_b)   # previous GE function
+  
+  # get just the upper-triangle of matrix
+  U <- Ab[, 1:n, drop = FALSE]
+  
+  prod(diag(U))
+}
+
+my_det(A)
+```
+***Conclusion:***  Using both base R function and coding by hand, we find that $det(A) \neq 0$. Therefore, we can conclude that a solution and inverse matrix exists.
+
+## The Power Method Function
+1. Select some initial vector $x_0$ for a 3x3 matrix $x_0 = \begin{bmatrix} 1 \\ 1 \\ 1 \end{bmatrix}$
+
+2. Multiply by Matrix A:$$x'_1= \begin{bmatrix}
+2 & 8 & 10 \\
+8 & 4 & 5 \\
+10 & 5 & 7 
+\end{bmatrix} \begin{bmatrix} 1 \\ 1 \\ 1 \end{bmatrix} = \begin{bmatrix} 20 \\ 17 \\ 22 \end{bmatrix}$$
+
+3. Obtain eigenvalue $\lambda_1$ by max value of the product $x'_1$.  Use to normalize eigenvector $x_1$. The largest value above is $\lambda_1 = 22$.
+$$x_1 = \frac{1}{22}\begin{bmatrix} 20 \\ 17 \\ 22 \end{bmatrix} \approx \begin{bmatrix} 0.909 \\ 0.773 \\ 1 \end{bmatrix}$$
+4. Use this new eigenvector $x_1$ to iterate until $| \lambda_{k+1} - \lambda_k |$ is < our desired tolerance (0.001).
+
+$$x'_2 = \begin{bmatrix} 0.909 \\ 0.773 \\ 1 \end{bmatrix} \begin{bmatrix}
+2 & 8 & 10 \\
+8 & 4 & 5 \\
+10 & 5 & 7 
+\end{bmatrix}$$
+
+```{r}
+power_method <- function(A, initial_vector, max_iterations = 100, tolerance = .001) {
+  x <- initial_vector
+  lambda_old <- 0
+  
+  for (k in 1:max_iterations) {
+    # Matrix-vector multiplication
+    y <- A %*% x
+
+    # Calculate the eigenvalue estimate (lambda)
+    lambda_new <- as.numeric(max(y))
+    
+    # For funsies, print the values
+    cat(sprintf("\nIteration k = %d\n", k))
+    cat(sprintf("Eigenvalue (lambda_%d): %.6f\n", k, lambda_new))
+    
+    # Calculate the new eigenvector
+    x_new <- 1/lambda_new * y
+    
+    # Check for convergence
+    if (k > 1 && abs(lambda_new - lambda_old) < tolerance) {
+      cat(sprintf("Converged in %d iterations.\n", k))
+      return(list(
+        eigenvalue = lambda_new,
+        eigenvector = x_new, # x is the last normalized vector
+        iterations = k
+      ))
+    }
+    
+    # Update variables for next iteration
+    lambda_old <- lambda_new
+    x <- x_new
+  }
+
+  # If loop finishes without meeting tolerance
+  warning("Power Method did not converge within the maximum number of iterations.")
+  return(list(
+    eigenvalue = lambda_new,
+    eigenvector = x_new,
+    iterations = max_iterations
+  ))
+}
+```
+
+## Solve for highest eigenvalue and corresponding vector
+```{r}
+# Initial guess
+x0 <- c(1, 1, 1)
+
+highest_results <- power_method(A, x0)
+```
+**Dominant Eigenvalue ($\lambda_{max}$):** `r highest_results$eigenvalue`
+
+**Corresponding Eigenvector:** `r highest_results$eigenvector`
+
+**Total Iterations:** `r highest_results$iteractions`
+
+===============================================================
+
+# II. Inverse Power Method
+Use the Power method to get the lowest eigenvalue and corresponding vector. For this, we need the inverse matrix $A^{-1}$.  In the Inverse Power Method function, 
+
+```{r}
+inverse_power_method <- function(A, initial_vector, max_iterations = 100, tolerance = .001) {
+  x <- initial_vector
+  lambda_old <- 0
+  
+  for (k in 1:max_iterations) {
+    # Solve A y = x  (this is effectively applying A^{-1} to x)
+    y <- gauss_solve(A, x)
+    
+    # Calculate the eigenvalue estimate (lambda)
+    lambda_new <- 1/as.numeric(max(abs(y)))
+    
+    # For funsies, print the values
+    cat(sprintf("\nIteration k = %d\n", k))
+    cat(sprintf("Eigenvalue (lambda_%d): %.6f\n", k, lambda_new))
+    
+    # Calculate the new eigenvector
+    x_new <- 1/lambda_new * y
+    
+    # Check for convergence
+    if (k > 1 && abs(lambda_new - lambda_old) < tolerance) {
+      cat(sprintf("Converged in %d iterations.\n", k))
+      return(list(
+        eigenvalue  = lambda_new,
+        eigenvector = x_new,
+        iterations  = k
+      ))
+    }
+    
+    # Update variables for next iteration
+    lambda_old <- lambda_new
+    x <- x_new
+  }
+  
+  warning("Inverse Power Method did not converge within the maximum number of iterations.")
+  list(
+    eigenvalue  = lambda_new,
+    eigenvector = x_new,
+    iterations  = max_iterations
+  )
+}
+```
+
+## Use the Inverse Power Method to iterate
+```{r}
+lowest_results <- inverse_power_method(A, x0)
+```
+**Smallest Eigenvalue ($\lambda_{min}$):** `r lowest_results$eigenvalue`
+
+**Corresponding Eigenvector:** `r lowest_results$eigenvector`
+
+**Total Iterations:** `r lowest_results$iterations`

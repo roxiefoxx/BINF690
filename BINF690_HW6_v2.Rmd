@@ -1,0 +1,461 @@
+---
+title: "BINF690 HW 6"
+author: "R. Aniceto"
+output: 
+  pdf_document:
+    fig_caption: true
+---
+```{r}
+library(knitr)
+library(ggplot2)
+```
+
+# Question 17.6
+| x    | 1 | 2   | 3 | 4 | 5   | 6 | 7 | 8 | 9 |
+|------|-----|-----|-----|-----|-----|-----|
+| y | 1   | 1.5   | 2   | 3  | 4   | 5   | 8   | 10  | 13  |
+(a) Along with the slope and intercept, compute the standard error of the estimate (SEE) and the correlation coefficient. Plot the data and the straight line. Assess the fit.
+
+## Part A: Linear Regression
+```{r}
+x <- 1:9
+y <- c(1, 1.5, 2, 3, 4, 5, 8, 10, 13)
+
+linear_model <- lm(y ~ x)
+
+slope <- coef(linear_model)[2]
+intercept <- coef(linear_model)[1]
+print(paste("Slope:", round(slope,4)))
+print(paste("Intercept:", round(intercept,4)))
+
+y_hat_line<- predict(linear_model)
+residuals_line <- linear_model$residuals
+residuals_squared_line <- residuals_line^2
+
+# Calculate all the values
+N <- length(x)
+sum_xy_line <- sum(x * y)
+sum_x_line <- sum(x)
+sum_y_line <- sum(y)
+sum_x2_line <- sum(x^2)
+sum_x_squared_line <- sum(x)^2
+sum_y2_line <- sum(y^2)
+sum_y_squared_line <- sum(y)^2
+sum_residuals_squared_line <- sum((y - y_hat_line)^2) 
+
+# Create the summary table
+summary_table <- data.frame(
+  Statistic = c("N", "Sumxy", "Sum_x", "Sum_y", "Sum_x^2", "(Sum_x)^2", "Sum_y^2", "(Sum_y)^2", "Sum_(yi - ŷi)"),
+  Value = round(c(N, sum_xy_line, sum_x_line, sum_y_line, sum_x2_line, sum_x_squared_line, 
+            sum_y2_line, sum_y_squared_line, sum_residuals_squared_line),3)
+)
+print(summary_table)
+
+SEE_line <- sqrt(sum_residuals_squared_line / (N - 2))
+correlation_line <- cor(y, y_hat_line)
+print(paste("Standard Error of Estimate (SEE):", round(SEE_line,4)))
+print(paste("Correlation between y and ŷ:", round(correlation_line,4)))
+
+results_table <- data.frame(
+  x=x,
+  y=y,
+  "x*y"=x*y,
+  "x^2"=x^2,
+  "y^2"=y^2,
+  "y_hat"=round(y_hat_line, 4),
+  "residuals"=round(residuals_line, 4),
+  "(y-y_hat_pred)^2"=round(residuals_squared_line, 4)
+)
+print(round(results_table,4))
+```
+The slope is `r round(slope,4)` and the intercept is `r round(intercept,4)`. The Standard Error of Estimate (SEE) is `r round(SEE_line,4)` and the correlation coefficient between y and ŷ is `r round(correlation_line,4)`.
+
+### Create scatter plot with linear regression
+```{r}
+plot(x, y, pch = 19, main = "Scatter Plot with Linear Regression",
+     xlab = "x", ylab = "y")
+
+abline(linear_model, col = "blue", lwd = 2)
+
+lin_coef <- coef(linear_model)
+lin_r2 <- summary(linear_model)$r.squared
+
+lin_eq <- sprintf("y = %.2fx + %.2f", lin_coef[2], lin_coef[1])
+lin_label <- sprintf("%s\nR² = %.3f", lin_eq, lin_r2)
+
+text(x = min(x) + 2, y = max(y) - 2, labels = lin_label, 
+     col = "blue", pos = 4, cex = 0.9)
+```
+Assess the fit:
+
+The $R^2$ value of `r round(lin_r2,4)` indicates that approximately `r round(lin_r2*100,2)`% of the variance in y can be explained by the linear model. The SEE of `r round(SEE_line,4)` suggests that the average deviation of the observed values from the predicted values is relatively small. Overall, the linear regression provides a reasonable fit to the data, but there may be room for improvement with a more complex model.
+
+## Part B: Polynomial Regression
+(b) Recompute (a), but use polynomial regression to fit a parabola to the data. Compare the results with those of (a).
+```{r}
+poly_model <- lm(y ~ poly(x, 2, raw = TRUE))
+poly_coef <- coef(poly_model)
+print(poly_coef)
+
+y_predicted_poly <- fitted(poly_model)
+predictions_table <- data.frame(
+  x = x,
+  y_actual = y,
+  y_predicted_poly = y_predicted_poly,
+  residual_poly = y - y_predicted_poly,
+  residuals_squared_poly = (y - y_predicted_poly)^2
+)
+print(round(predictions_table, 4))
+
+# Calculate all the values
+sum_x_poly <-sum(x)
+sum_x2_poly <- sum(x^2)
+sum_y_poly <- sum(y)
+sum_xy_poly <- sum(x * y)
+sum_x3_poly <- sum(x^3)
+sum_x4_poly <- sum(x^4)
+sum_x2y_poly <- sum((x^2) * y)
+summary_table_poly <- data.frame(
+  Statistic = c("N", "Sum_x", "Sum_x^2", "Sum_x^3", "Sum_x^4", "Sum_y", "Sum_xy", "Sum_x^2y"),
+  Value = round(c(N, sum_x_poly, sum_x2_poly, sum_x3_poly, sum_x4_poly, sum_y_poly, sum_xy_poly, sum_x2y_poly),3)
+)
+print(summary_table_poly)
+
+SSE_poly <- sum((y - y_predicted_poly)^2)
+SEE_poly <- sqrt(SSE_poly / (N - 2))
+print(paste("Standard Error of Estimate (SEE) for Polynomial Regression:", round(SEE_poly,4)))
+SEE_builtin <- summary(poly_model)$sigma
+print(paste("Standard Error of Estimate (SEE) from built-in function:", round(SEE_builtin,4)))
+```
+The above R functions calculate the coefficients (a, b, c) for the polynomial regression equation of the form:
+$$y = a + bx + c^2$$
+The following will use manual Gaussian elimination to verify the coefficients.
+
+### Gaussian Elimination to find coefficients
+Manual attempt using Gaussian Elimination to solve for coefficients of polynomial regression (same from Homework #4)
+```{r}
+forward_elimination <- function(A, b) {
+  n <- nrow(A)
+  Ab <- cbind(A, b)
+  for (k in 1:(n-1)) {       # pivot equation
+    for (i in (k+1):n) {     # all equations below pivot
+      if (Ab[k, k] == 0) stop
+      factor <- Ab[i, k] / Ab[k, k]
+      Ab[i, k:ncol(Ab)] <- Ab[i, k:ncol(Ab)] - factor * Ab[k, k:ncol(Ab)]
+    }
+  }
+  Ab
+}
+
+back_substitution <- function(U, y) {
+  n <- nrow(U)
+  x <- numeric(n)
+  for (i in n:1) {
+    sum_known <- if (i < n) sum(U[i, (i+1):n] * x[(i+1):n]) else 0
+    x[i] <- (y[i] - sum_known) / U[i, i]
+  }
+  x
+}
+
+gauss_solve <- function(A, b) {
+  Ab <- forward_elimination(A, b)
+  n <- nrow(A)
+  U <- Ab[, 1:n, drop = FALSE]
+  y <- Ab[, n + 1]
+  back_substitution(U, y)
+}
+```
+
+#### Coefficients from polynomial regression (by hand)
+##### Create the matrix
+
+***A*** for the normal equations:
+
+- First row:  [N      $\sigma$x     $\sigma$x^2  ]
+
+- Second row: [$\sigma$x     $\sigma$x^2    $\sigma$x^3  ]
+
+- Third row:  [$\sigma$x^2    $\sigma$x^3    $\sigma$x^4  ]
+
+***b*** vector:
+
+- [$\sigma$y, $\sigma$xy, $\sigma$x²y]
+```{r}
+A <- matrix(c(
+  N,      sum_x_poly,   sum_x2_poly,
+  sum_x_poly,  sum_x2_poly,  sum_x3_poly,
+  sum_x2_poly, sum_x3_poly,  sum_x4_poly 
+), nrow = 3, byrow = TRUE)
+
+# Build the right-hand side vector b
+b <- c(sum_y_poly, sum_xy_poly, sum_x2y_poly)
+
+GE_coeff <- gauss_solve(A, b)
+GE_coeff
+```
+The coefficients obtained from Gaussian elimination are: `r round(GE_coeff,4)`
+
+```{r}
+# Create scatter plot
+plot(x, y, pch = 19, main = "Scatter Plot with Polynomial Regression",
+     xlab = "x", ylab = "y")
+
+x_seq <- seq(min(x), max(x), length.out = 100)
+poly_pred <- predict(poly_model, newdata = data.frame(x = x_seq))
+lines(x_seq, poly_pred, col = "red", lwd = 2)
+
+poly_coef <- coef(poly_model)
+poly_r2 <- summary(poly_model)$r.squared
+
+poly_eq <- sprintf("y = %.2fx² + %.2fx + %.2f", 
+                   poly_coef[3], poly_coef[2], poly_coef[1])
+poly_label <- sprintf("%s\nR² = %.3f", poly_eq, poly_r2)
+
+text(x = min(x) + 2, y = max(y) - 2, labels = poly_label, 
+     col = "red", pos = 4, cex = 0.9)
+```
+
+## Visualize BOTH
+```{r}
+plot(x,y, pch=19, main = "Scatter plot with Regression")
+
+abline(linear_model,col = "blue",lwd=2)
+
+x_seq <- seq(min(x), max(x), length.out=100)
+poly_pred <- predict(poly_model, newdata = data.frame(x = x_seq))
+lines(x_seq, poly_pred, col = "red", lwd=2)
+
+lin_coef <- coef(linear_model)
+poly_coef <- coef(poly_model)
+
+# Create equation strings
+lin_eq <- sprintf("y = %.2fx + %.2f", lin_coef[2], lin_coef[1])
+poly_eq <- sprintf("y = %.2fx² + %.2fx + %.2f", 
+                   poly_coef[3], poly_coef[2], poly_coef[1])
+
+# Add R-squared values (optional)
+lin_r2 <- summary(linear_model)$r.squared
+poly_r2 <- summary(poly_model)$r.squared
+
+lin_label <- sprintf("%s\nR² = %.3f", lin_eq, lin_r2)
+poly_label <- sprintf("%s\nR² = %.3f", poly_eq, poly_r2)
+
+# Add text to plot
+text(x = min(x) + 2, y = max(y) - 2, labels = lin_label, 
+     col = "blue", pos = 4, cex = 0.9)
+text(x = min(x) + 2, y = max(y) - 8, labels = poly_label, 
+     col = "red", pos = 4, cex = 0.9)
+
+legend("bottomright", legend = c("Linear Model", "Polynomial Model (degree 2)"), col = c("blue", "red"), lwd = 2)
+```
+
+# Homework # 18.7
+| x    | 1.6 | 2   | 2.5 | 3.2 | 4   | 4.5 |
+|------|-----|-----|-----|-----|-----|-----|
+| f(x) | 2   | 8   | 14   | 15  | 8   | 2   |
+
+(a) Calculate f(2.8) using Newton's interpolating polynomials of order 1 through 3. Choose the sequence of the points for your estimates to attain the best possible accuracy.
+(b) Utilize Eq. (18.18) to estimate the error for each prediction. $R_n ~= f([x_{n+1}, x_n, x_{n-1}, ..., x_0])*(x-x_0)(x-x_1)...(x-x_n)$
+
+## Set our Data
+```{r}
+x_all <- c(1.6, 2, 2.5, 3.2, 4, 4.5)
+y_all <- c(2,   8, 14,   15,  8,  2)
+x0    <- 2.8
+```
+
+The Steps for Performing Newton's Interpolating Polynomial:
+
+1. Pick points closest to target value (2.8)
+2. Calculate divided differences
+3. Build Newton's Interpolating Polynomial
+
+## Create Functions
+
+### Main Functions
+
+```{r}
+## 1) Divided-difference coefficients (Newton form)
+newton_coef <- function(x, y) {
+  n <- length(x)
+  coef <- y
+  for (j in 2:n) {
+    coef[j:n] <- (coef[j:n] - coef[(j-1):(n-1)]) / (x[j:n] - x[1:(n-j+1)])
+  }
+  coef            # c0, c1, ..., c_{n-1}
+}
+
+## 2) Evaluate Newton polynomial at x0 via nested (Horner-like) scheme
+newton_eval <- function(coef, x_nodes, x0) {
+  n <- length(coef)
+  p <- coef[n]
+  if (n > 1) {
+    for (k in (n-1):1) p <- coef[k] + (x0 - x_nodes[k]) * p
+  }
+  p
+}
+```
+### Helper Functions
+```{r}
+## 3) Pick nearest nodes (k+1 points) to x0, then sort by x for stability
+choose_nodes <- function(x_all, y_all, x0, order) {
+  m <- order + 1
+  idx <- order(abs(x_all - x0))[1:m]
+  idx <- idx[order(x_all[idx])]
+  list(x = x_all[idx], y = y_all[idx])
+}
+
+## 4) One-call interpolator (returns estimate + optional remainder term R_n)
+##    R_n = next divided-difference * pi(x0 - x_i) using (order+2) nearest points if available
+interp_newton <- function(x_all, y_all, x0, order, with_error = TRUE) {
+  nodes <- choose_nodes(x_all, y_all, x0, order)
+  cfs   <- newton_coef(nodes$x, nodes$y)
+  est   <- newton_eval(cfs, nodes$x, x0)
+
+  rem <- NA
+  if (with_error && length(x_all) >= order + 2) {
+    nodes2 <- choose_nodes(x_all, y_all, x0, order + 1)
+    cfs2   <- newton_coef(nodes2$x, nodes2$y)
+    rem    <- cfs2[order + 2] * prod(x0 - nodes$x)  # Eq. (18.18)-style remainder
+  }
+  list(estimate = est, coef = cfs, nodes = nodes, remainder = rem)
+}
+
+## 5) Convenience: build a function f_k(x) for a fixed order
+make_newton_fn <- function(x_all, y_all, order) {
+  function(x0) interp_newton(x_all, y_all, x0, order)$estimate
+}
+```
+### Plotting Function
+```{r}
+## 6) Plotting function for Newton interpolation
+plot_newton_interp <- function(x_all, y_all, x0, order,
+                               span = c("nodes","data"), show_nodes = TRUE,
+                               col_curve = "blue", col_points = "black",
+                               lwd = 2, pch = 19, legend_pos = "topright") {
+  span <- match.arg(span)
+
+  # Auto-select nearest nodes and build local interpolant
+  out <- interp_newton(x_all, y_all, x0, order)
+  f_local <- make_newton_fn(out$nodes$x, out$nodes$y, order)
+
+  # Choose x-range for the curve
+  if (span == "nodes") {
+    xr <- range(out$nodes$x)
+  } else {
+    xr <- range(x_all)
+  }
+
+  xs <- seq(xr[1], xr[2], length.out = 300)
+  ys <- sapply(xs, f_local)
+
+  # Compute y-limits that include data, curve, and x0 estimate
+  y0 <- out$estimate
+  ylim <- range(c(y_all, ys, y0), finite = TRUE)
+
+  # Base plot (now includes proper ylim so nothing gets clipped)
+  plot(x_all, y_all, pch = pch, col = col_points,
+       main = sprintf("Newton Interpolation (Order %d)", order),
+       xlab = "x", ylab = "y",
+       xlim = xr, ylim = ylim)
+
+  # Curve
+  lines(xs, ys, col = col_curve, lwd = lwd)
+
+  # Nodes used
+  if (show_nodes) {
+    points(out$nodes$x, out$nodes$y, pch = 21, bg = "orange", cex = 1.4)
+  }
+
+  # Mark x0 and a guide line
+  abline(v = x0, lty = 3, col = "grey50")
+  points(x0, y0, pch = 4, col = "red", lwd = 2, cex = 1.3)
+  text(x0, y0, labels = sprintf("x0=%.2f", x0), pos = 4, col = "red", cex = 0.8)
+
+  # Legend
+  legend(legend_pos,
+         legend = c("Data points",
+                    sprintf("Order %d curve", order),
+                    "Nodes used", expression(x[0])),
+         col = c(col_points, col_curve, "orange", "red"),
+         pch = c(19, NA, 21, 4),
+         lwd = c(NA, lwd, NA, 2),
+         pt.bg = c(NA, NA, "orange", NA),
+         bty = "n")
+
+  invisible(out)
+}
+```
+## Perform Interpolations
+### Order 1
+$$P_1(x) = f(x_0) + f[x_0,x_1](x - x_0)$$
+```{r}
+out1 <- interp_newton(x_all, y_all, x0, order = 1, with_error = TRUE)
+out1$nodes$x
+
+f1_local <- make_newton_fn(out1$nodes$x,out1$nodes$y, order = 1)
+print(paste0("The interpolated value at x0 for Order 1 is:  ", out1$estimate))
+plot_newton_interp(x_all, y_all, x0, order = 1)
+```
+### Order 2
+$$P_2(x) = f(x_0) + f[x_0,x_1](x - x_0) + f[x_0,x_1,x_2](x - x_0)(x - x_1)$$
+```{r}
+out2 <- interp_newton(x_all, y_all, x0, order = 2, with_error = TRUE)
+out2$nodes$x
+
+f2_local <- make_newton_fn(out2$nodes$x,out2$nodes$y, order = 2)
+print(paste0("The interpolated value at x0 for Order 2 is:  ", out2$estimate))
+plot_newton_interp(x_all, y_all, x0, order = 2)
+```
+### Order 3
+$$P_3(x) = f(x_0) + f[x_0,x_1](x - x_0) + f[x_0,x_1,x_2](x - x_0)(x - x_1) + f[x_0,x_1,x_2,x_3](x - x_0)(x - x_1)(x - x_2)$$
+```{r}
+out3 <- interp_newton(x_all, y_all, x0, order = 3, with_error = TRUE)
+out2$nodes$x
+
+f3_local <- make_newton_fn(out3$nodes$x,out3$nodes$y, order = 3)
+print(paste0("The interpolated value at x0 for Order 3 is:  ", out3$estimate))
+plot_newton_interp(x_all, y_all, x0, order = 3)
+```
+### Order 4
+$$P_4(x) = f(x_0) + f[x_0,x_1](x - x_0) + f[x_0,x_1,x_2](x - x_0)(x - x_1) + f[x_0,x_1,x_2,x_3](x - x_0)(x - x_1)(x - x_2) + f[x_0,x_1,x_2,x_3,x_4](x - x_0)(x - x_1)(x - x_2)(x - x_3)$$
+```{r}
+out4 <- interp_newton(x_all, y_all, x0, order = 4, with_error = TRUE)
+out4$nodes$x
+
+f4_local <- make_newton_fn(out4$nodes$x,out4$nodes$y, order = 4)
+print(paste0("The interpolated value at x0 for Order 4 is:  ", out4$estimate))
+plot_newton_interp(x_all, y_all, x0, order = 4)
+```
+### Order 5
+$$P_5(x) = f(x_0) + f[x_0,x_1](x - x_0) + f[x_0,x_1,x_2](x - x_0)(x - x_1) + f[x_0,x_1,x_2,x_3](x - x_0)(x - x_1)(x - x_2) + f[x_0,x_1,x_2,x_3,x_4](x - x_0)(x - x_1)(x - x_2)(x - x_3) + f[x_0,x_1,x_2,x_3,x_4,x_5](x - x_0)(x - x_1)(x - x_2)(x - x_3)(x - x_4)$$
+```{r}
+out5 <- interp_newton(x_all, y_all, x0, order = 5, with_error = TRUE)
+out5$nodes$x
+
+f5_local <- make_newton_fn(out5$nodes$x,out5$nodes$y, order = 4)
+print(paste0("The interpolated value at x0 for Order 5 is:  ", out5$estimate))
+plot_newton_interp(x_all, y_all, x0, order = 5)
+```
+
+### All Orders Together
+```{r}
+plot(x_all, y_all, pch = 19, col = "black",
+     main = "Newton Interpolations (Orders 1–5)",
+     xlab = "x", ylab = "y")
+
+cols <- c("blue", "green", "orange", "purple", "red")
+
+for (k in 1:5) {
+  out <- interp_newton(x_all, y_all, x0, order = k)
+  f_local <- make_newton_fn(out$nodes$x, out$nodes$y, order = k)
+  xs <- seq(min(x_all), max(x_all), length.out = 200)
+  ys <- sapply(xs, f_local)
+  lines(xs, ys, col = cols[k], lwd = 2)
+}
+
+points(x_all, y_all, pch = 19)
+points(x0, 0, pch = 4, col = "red", lwd = 2)
+legend("topright", legend = paste("Order", 1:5), col = cols, lwd = 2, bty = "n")
+
+```

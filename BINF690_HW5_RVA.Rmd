@@ -1,0 +1,204 @@
+---
+title: "BINF690 Homework 5"
+author: "R. Aniceto"
+output: pdf_document
+---
+
+# Question 14.8: Perform one iteration of the optimal gradient steepest descent method 
+Locate the minimum of: $f(x,y)= -9x +x^2+ 11y +4y^2 -2xy$ using initial guesses x = 0 and y = 0
+Use Newton-Raphson Method to find h* at each step of SA; Do not use analytical solution employed in example.
+
+Using code solve problem 14.8. For extra credit, write a code which performs multiple iterations of steepest descent method. 
+
+## Define the problem function
+```{r}
+f <- function(point) {
+  x <- point[1]
+  y <- point[2]
+  return(-9*x + x^2 + 11*y + 4*y^2 - 2*x*y)
+}
+```
+
+## Investigative EDA  
+$$H = \begin{pmatrix}
+\frac{\partial^2 f}{\partial x^2} & \frac{\partial^2 f}{\partial x \partial y} \\
+\frac{\partial^2 f}{\partial y \partial x} & \frac{\partial^2 f}{\partial y^2}
+\end{pmatrix}$$
+
+## Gradient Vector
+```{r}
+# Gradient (returns a vector)
+gradient <- function(point) {
+  x <- point[1]
+  y <- point[2]
+  df_dx <- -9 + 2*x - 2*y
+  df_dy <- 11 + 8*y - 2*x
+  return(c(df_dx, df_dy))
+}
+
+# Function along the line: f(current_point - h * gradient)
+line_function <- function(h, point, grad) {
+  new_point <- point - h * grad
+  return(f(new_point))
+}
+
+# Derivative of line function (numerical approximation)
+line_derivative <- function(h, point, grad) {
+  delta <- 0.0001
+  return((line_function(h + delta, point, grad) - 
+          line_function(h - delta, point, grad)) / (2 * delta))
+}
+```
+
+```{r}
+# Newton-Raphson to find optimal h
+newton_raphson_h <- function(point, grad, h_initial = 0.1) {
+  h <- h_initial
+  tolerance <- 0.0001
+  max_iter <- 20
+  
+  for (i in 1:max_iter) {
+    f_prime <- line_derivative(h, point, grad)
+    
+    # Second derivative (numerical)
+    delta <- 0.0001
+    f_double_prime <- (line_derivative(h + delta, point, grad) - 
+                       line_derivative(h - delta, point, grad)) / (2 * delta)
+    
+    # Safety check: avoid division by zero
+    if (abs(f_double_prime) < 1e-10) {
+      warning("Second derivative too small, returning current h")
+      return(h)
+    }
+    
+    # Newton-Raphson update
+    h_new <- h - f_prime / f_double_prime
+    
+    # Safety check: make sure h_new is valid and positive
+    if (is.na(h_new) || is.infinite(h_new) || h_new < 0) {
+      warning("Invalid h_new, returning current h")
+      return(h)
+    }
+    
+    if (abs(h_new - h) < tolerance) {
+      return(h_new)
+    }
+    h <- h_new
+  }
+  return(h)
+}
+```
+
+## Hessian Matrix
+```{r}
+# Hessian matrix (second partial derivatives)
+hessian <- function(point) {
+  x <- point[1]
+  y <- point[2]
+  
+  # Second partial derivatives
+  d2f_dx2 <- 2
+  d2f_dy2 <- 8
+  d2f_dxdy <- -2
+  
+  # Hessian matrix
+  H <- matrix(c(d2f_dx2, d2f_dxdy,
+                d2f_dxdy, d2f_dy2), nrow = 2, byrow = TRUE)
+  return(H)
+}
+
+```
+
+## Check if Hessian is positive definite
+```{r}
+check_minimum <- function(point) {
+  H <- hessian(point)
+  eigenvalues <- eigen(H)$values
+  
+  cat("\nHessian matrix at point (", point[1], ",", point[2], "):\n")
+  print(H)
+  cat("\nEigenvalues:", eigenvalues, "\n")
+  
+  if (all(eigenvalues > 0)) {
+    cat(" All eigenvalues positive → LOCAL MINIMUM confirmed!\n")
+    return(TRUE)
+  } else if (all(eigenvalues < 0)) {
+    cat("✗ All eigenvalues negative → LOCAL MAXIMUM (not minimum)\n")
+    return(FALSE)
+  } else {
+    cat("✗ Mixed eigenvalues → SADDLE POINT (not minimum)\n")
+    return(FALSE)
+  }
+}
+```
+
+```{r}
+# Steepest descent algorithm
+point <- c(0, 0)  # starting point as a vector
+epsilon <- 0.0001  # convergence criterion
+max_steps <- 1000  # safety limit to prevent infinite loops
+
+cat("Step 0: point = (", point[1], ",", point[2], "), f =", f(point), "\n\n")
+
+step <- 0
+f_old <- f(point)
+grad <- gradient(point)
+grad_squared_sum <- grad[1]^2 + grad[2]^2
+
+```
+
+```{r}
+# Continue until either termination condition is met
+while (step < max_steps) {
+  step <- step + 1
+  
+  # Find optimal step size using Newton-Raphson
+  h_star <- newton_raphson_h(point, grad)
+  
+  # Update position
+  point <- point - h_star * grad
+  
+  # Calculate new function value and gradient
+  f_new <- f(point)
+  grad <- gradient(point)
+  grad_squared_sum <- grad[1]^2 + grad[2]^2
+  
+  # Calculate change in function value
+  f_change <- abs(f_new - f_old)
+  
+  cat("Step", step, ": h* =", h_star, ", point = (", point[1], ",", point[2], ")\n")
+  cat("  f =", f_new, ", (df/dx)^2 + (df/dy)^2 =", grad_squared_sum, 
+      ", |Δf| =", f_change, "\n\n")
+  
+  # Check termination conditions
+  condition_a <- grad_squared_sum < epsilon
+  condition_b <- f_change < epsilon
+  
+  if (condition_a || condition_b) {
+    cat("Convergence achieved!\n")
+    if (condition_a) {
+      cat("  Condition (a): (df/dx)^2 + (df/dy)^2 =", grad_squared_sum, "< epsilon\n")
+    }
+    if (condition_b) {
+      cat("  Condition (b): |Δf| =", f_change, "< epsilon\n")
+    }
+    break
+  }
+  
+  # Update f_old for next iteration
+  f_old <- f_new
+}
+
+if (step >= max_steps) {
+  cat("\nReached max steps without convergence.\n")
+}
+
+# Verify minimum with Hessian
+check_minimum(point)
+```
+
+```{r}
+
+```
+
+

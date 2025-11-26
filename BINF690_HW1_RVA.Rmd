@@ -1,0 +1,195 @@
+---
+title: "BINF690 Assignment 1 by R.Aniceto"
+output:
+  pdf_document:
+    df_print: paged
+---
+
+
+## Set up Parameters
+```{r}
+# global chunk options
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+
+# Parameters
+R0 <- 3      # initial radius (mm)
+k  <- 0.1    # shrink rate (mm/min) aka dR/dt
+dt <- 0.25   # step size
+t_end <- 10
+times <- seq(0, t_end, by = dt)
+
+# Define functions
+R_t <- function(t) {
+  R0 - k*t
+}
+```
+
+
+## Numerical Solution
+```{r}
+n <- length(times)
+R_numer <-numeric(n)
+V_numer <-numeric(n)
+
+R_numer[1] <- R0
+V_numer[1] <- (4/3) * pi * R0^3       # not a function!
+
+# The Euler Method
+for (i in 2:n) {       # We already set initial parameters at index 1
+  # Surface area at given step
+  A <- 4 * pi * R_numer[i-1]^2
+  
+  # dV/dt = -kA
+  dVdt <- -k * A
+  
+  # Volume at given step
+  V_numer[i] <- V_numer[i-1] + dVdt * dt
+  
+  # Radius at given step
+  R_numer[i] <- ((3*V_numer[i])/(4*pi))^(1/3)
+}
+
+numeric_results <- data.frame(time = times,
+                              radius = R_numer,
+                              volume = V_numer)
+head(numeric_results,10)
+
+# Numerical (Euler) Plot
+plot(times, V_numer, type="s", col="red", lwd=2,
+     xlab="Time (min)", ylab="Volume (mm^3)",
+     main=paste("Euler Method (dt =", dt, "min)"))
+```
+
+## Analytical Solution
+```{r}
+V_t <- function(t) {
+  (4/3) * pi * (R_t(t))^3
+}
+
+# Compute at t
+times <- seq(0,t_end,by=dt)
+radius_vals <- R_t(times)
+volume_vals <- V_t(times)
+
+data.frame(time = times, radius = radius_vals, volume = volume_vals)
+
+# Analytical Plot
+plot(times, V_t(times), type="l", col="blue", lwd=2,
+     xlab="Time (min)", ylab="Volume (mm^3)",
+     main="Analytical Solution")
+```
+## Combine results side by side
+```{r}
+comparison <- data.frame(
+  time   = times,
+  R_analytical = R_t(times),
+  V_analytical = V_t(times),
+  R_numeric    = R_numer,
+  V_numeric    = V_numer
+)
+
+print(comparison)
+final_index <- length(times)
+```
+## Compare Final Values
+
+At t = `r times[length(times)]` minutes:  
+- Analytical Radius: `r R_t(tail(times, 1))` mm  
+- Numerical Radius:  `r tail(R_numer, 1)` mm  
+- Analytical Volume: `r V_t(tail(times, 1))` mm³  
+- Numerical Volume:  `r tail(V_numer, 1)` mm³  
+- Radius Difference: `r tail(R_numer, 1) - R_t(tail(times, 1))` mm  
+- Volume Difference: `r tail(V_numer, 1) - V_t(tail(times, 1))` mm³  
+
+## Plots Again
+```{r}
+par(mfrow=c(1,2))  # 1 row, 2 plots
+# Numerical
+plot(times, V_numer, type="s", col="red", lwd=2,
+     xlab="Time (min)", ylab="Volume (mm^3)",
+     main=paste("Euler Method (dt =", dt, "min)"))
+
+# Analytical
+plot(times, V_t(times), type="l", col="blue", lwd=2,
+     xlab="Time (min)", ylab="Volume (mm^3)",
+     main="Analytical Solution")
+```
+
+## But what if t > 10
+If $R0 = 3$ mm and $k = 0.1$ mm/min, the radius will hit zero at time:
+
+$$
+t_{\text{gone}} = \frac{R_0}{k} 
+= \frac{`r R0`}{`r k`} 
+= `r R0/k` \,\text{min}
+$$
+
+```{r}
+final_index <- length(times)
+
+comparison_table <- data.frame(
+  Quantity = c("Radius (mm)", "Volume (mm³)"),
+  Analytical = c(R_t(times[final_index]), V_t(times[final_index])),
+  Numerical  = c(R_numer[final_index],   V_numer[final_index])
+)
+
+knitr::kable(comparison_table, caption = "Final values at t = 10 minutes")
+
+```
+
+```{r}
+# Extend time horizon
+t_end_extended <- 40   # plot beyond disappearance
+times_extended <- seq(0, t_end_extended, by = 0.25)
+```
+
+```{r}
+# --------- NUMERICAL SOLUTION (extended) ---------
+t_end_ext <- 40
+times_ext <- seq(0, t_end_ext, by = dt)
+n_ext <- length(times_ext)
+
+R_numer_ext <- numeric(n_ext)
+V_numer_ext <- numeric(n_ext)
+
+# initial conditions
+R_numer_ext[1] <- R0
+V_numer_ext[1] <- (4/3) * pi * R0^3
+
+# Euler loop, clamped at zero
+for (i in 2:n_ext) {
+  if (R_numer_ext[i-1] <= 0) {
+    R_numer_ext[i:n_ext] <- 0
+    V_numer_ext[i:n_ext] <- 0
+    break
+  }
+  A <- 4*pi*R_numer_ext[i-1]^2
+  dVdt <- -k*A
+  V_numer_ext[i] <- max(V_numer_ext[i-1] + dVdt*dt, 0)
+  R_numer_ext[i] <- ((3*V_numer_ext[i])/(4*pi))^(1/3)
+}
+
+plot(times_ext, V_numer_ext, type="s", col="red", lwd=2,
+     xlab="Time (min)", ylab="Volume (mm^3)",
+     main="Numerical Solution (Euler, extended)")
+abline(v = R0/k, lty = 2, col="black")
+
+```
+```{r}
+# --------- ANALYTICAL SOLUTION (extended) ---------
+# Analytical functions but clamp radius at 0
+R_t_clamped <- function(t) {
+  pmax(R0 - k*t, 0)   # radius cannot go below 0
+}
+V_t_clamped <- function(t) {
+  (4/3) * pi * (R_t_clamped(t))^3
+}
+
+# Analytical plot up to extended time
+plot(times_extended, V_t_clamped(times_extended), type="l", col="blue", lwd=2,
+     xlab="Time (min)", ylab="Volume (mm^3)",
+     main="Analytical Solution (t>10, extended)")
+abline(v = R0/k, col="red", lty=2)  # vertical line at disappearance
+text(R0/k, max(V_t_clamped(times_extended))*0.8, "Droplet gone", pos=4, col="red")
+```
+

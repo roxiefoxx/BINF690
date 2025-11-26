@@ -1,0 +1,347 @@
+---
+title: "BINF690 Homework 8"
+author: "R. Aniceto"
+output: pdf_document
+---
+*** Problem 25.5*** 
+
+Solve from t=0 to 3 with h=0.1 using (a) Heun (without corrector) and (b) Ralston's second order RK method:
+
+$$\frac{dy}{dt} = y sin^3(t),   y(0) = 1$$
+In addition, (c) use predictor-corrector method; (d) use 4th order RK method to solve the problem; (e) plot all solutions. 
+
+```{r setup, message=FALSE, warning=FALSE}
+library(knitr)
+opts_chunk$set(fig.width = 7, fig.height = 4.8, dpi = 120)
+```
+
+```{r utils}
+# RHS
+f <- function(t, y) y * (sin(t))^3
+
+exact <- function(t) {
+  integ <- (-cos(t) + (cos(t)^3)/3) - (-cos(0) + (cos(0)^3)/3)
+  exp(integ)
+}
+
+# Grid
+h <- 0.1
+t <- seq(0, 3, by = h)
+N <- length(t)
+y_exact <- exact(t)
+```
+---
+
+## I. Heun (explicit trapezoid; no corrector iterations)
+
+This method uses Euler for prediction, then averages slopes at the beginning and end of the interval. It is a two-stage predictor-corrector method that improves upon the basic Euler method.
+
+Characteristics:
+- Second-order method with improved accuracy compared to Euler method
+
+- Uses a weighted average of two slope estimates
+
+- Provides a first-order correction to the simple Euler method
+
+- Computationally inexpensive
+
+- Moderate accuracy, suitable for simple, well-behaved ODEs
+
+Advantages:
+- More accurate than explicit Euler method
+
+- Simple implementation
+
+
+Limitations:
+
+- Less accurate than higher-order methods
+
+- weighted average of start/end slopes; global error $O(h^2)$; 2 f-evals/step
+
+```{r heun}
+heun_step <- function(t, y, h) {
+  k1 <- f(t, y)
+  y_euler <- y + h * k1
+  k2 <- f(t + h, y_euler)
+  y + h * 0.5 * (k1 + k2)
+}
+
+y_heun <- numeric(N); y_heun[1] <- 1
+for (i in 1:(N-1)) {
+  y_heun[i+1] <- heun_step(t[i], y_heun[i], h)
+}
+
+heun_df <- data.frame(t = t,
+                      Heun = y_heun,
+                      Exact = y_exact,
+                      Heun_abs_err = abs(y_heun - y_exact))
+
+kable(head(heun_df, 8), digits = 10, caption = "Heun results (first rows)")
+kable(tail(heun_df, 8), digits = 10, caption = "Heun results (last rows)")
+```
+
+```{r heun-plot, fig.cap="Heun vs Exact"}
+plot(t, y_exact, type = "l", lwd = 2, xlab = "t", ylab = "y(t)",
+     main = "Heun (RK2) vs Exact")
+lines(t, y_heun, col = 4, lwd = 2)
+legend("topleft", bty = "n", c("Exact","Heun"), col = c(1,4), lwd = 2)
+```
+
+---
+
+## II. Ralston’s second-order Runge–Kutta
+Minimizes the error by choosing weights differently. A second-order, one-step, explicit Runge-Kutta method with optimized coefficients for improved accuracy.
+
+Characteristics:
+
+- Second-order numerical integration method
+
+- Uses a weighted combination of two slope estimates
+
+- Balances computational efficiency with accuracy
+
+
+Advantages:
+
+- More accurate than first-order methods
+
+- Reduces truncation error
+
+- Requires only two function evaluations per step
+
+
+Limitations:
+
+- Less accurate for stiff or highly nonlinear ODEs
+
+- Second-order accuracy means global error grows quadratically with step size
+
+```{r ralston}
+ralston_step <- function(t, y, h) {
+  k1 <- f(t, y)
+  k2 <- f(t + (2/3)*h, y + (2/3)*h*k1)
+  y + h * (1/3 * k1 + 2/3 * k2)
+}
+
+y_ral <- numeric(N); y_ral[1] <- 1
+for (i in 1:(N-1)) {
+  y_ral[i+1] <- ralston_step(t[i], y_ral[i], h)
+}
+
+ral_df <- data.frame(t = t,
+                     Ralston = y_ral,
+                     Exact = y_exact,
+                     Ralston_abs_err = abs(y_ral - y_exact))
+
+kable(head(ral_df, 8), digits = 10, caption = "Ralston results (first rows)")
+kable(tail(ral_df, 8), digits = 10, caption = "Ralston results (last rows)")
+```
+
+```{r ralston-plot, fig.cap="Ralston vs Exact"}
+plot(t, y_exact, type = "l", lwd = 2, xlab = "t", ylab = "y(t)",
+     main = "Ralston (RK2) vs Exact")
+lines(t, y_ral, col = 2, lwd = 2, lty = 2)
+legend("topleft", bty = "n", c("Exact","Ralston"), col = c(1,2), lwd = 2, lty = c(1,2))
+```
+
+---
+
+## III. Predictor–Corrector (PECE: Euler predictor + trapezoid corrector)
+
+Predicts with Euler, then corrects with trapezoid rule, it is a one corrector pass (2nd order). It takes the average for two slopes: one at the beginning and end of the interval; increase `iterations` for tighter correction.
+
+Characteristics:
+
+- Explicit predictor followed by an implicit corrector
+
+- Uses information from previous steps to improve accuracy
+
+- Particularly effective for smooth, well-behaved differential equations
+
+Advantages:
+
+- Can achieve high-order accuracy with minimal computational overhead
+
+- Adaptive and self-correcting
+
+- Handles local truncation error more effectively than single-step methods
+
+Limitations:
+
+- Requires storing previous step information
+
+- Initial steps need special treatment (uses RK2 here)
+
+- Less stable for rapidly changing or stiff equations
+
+
+```{r pc}
+pc_step <- function(t, y, h, f, tol = 1e-10, maxit = 10) {
+  # P: explicit Euler
+  y_pred <- y + h * f(t, y)
+  tn1 <- t + h
+  # C/E: fixed-point iterations for trapezoid
+  y_new <- y_pred
+  for (k in 1:maxit) {
+    y_old <- y_new
+    y_new <- y + (h/2) * (f(t, y) + f(tn1, y_old))
+    if (abs(y_new - y_old) < tol) break
+  }
+  y_new
+}
+
+y_pc <- numeric(N); y_pc[1] <- 1
+for (i in 1:(N-1)) y_pc[i+1] <- pc_step(t[i], y_pc[i], h, f)
+
+pc_df <- data.frame(t = t,
+                    PredictorCorrector = y_pc,
+                    Exact = y_exact,
+                    PC_abs_err = abs(y_pc - y_exact))
+
+kable(head(pc_df, 8), digits = 10, caption = "Predictor–Corrector results (first rows)")
+kable(tail(pc_df, 8), digits = 10, caption = "Predictor–Corrector results (last rows)")
+```
+
+```{r pc-plot, fig.cap="Predictor–Corrector vs Exact"}
+plot(t, y_exact, type = "l", lwd = 2, xlab = "t", ylab = "y(t)",
+     main = "Predictor–Corrector (PECE) vs Exact")
+lines(t, y_pc, col = 4, lwd = 2)
+legend("topleft", bty = "n", c("Exact","PECE"), col = c(1,4), lwd = 2)
+```
+
+---
+
+## IV. Classic 4th-order Runge–Kutta (RK4)
+
+Combines four slopes with weights (1, 2, 2, 1), it is a widely-used, highly accurate numerical integration method for solving ODEs.
+
+Characteristics:
+
+- Fourth-order method with exceptional accuracy
+
+- Uses four slope estimates at different points within each step
+
+- Widely considered the standard numerical method for many ODE problems
+
+- Provides a good balance between computational cost and accuracy
+
+Advantages:
+
+- High accuracy with global error proportional to h^4
+
+- Works well for a wide range of differential equations
+
+- Robust performance for both linear and nonlinear systems
+
+- Minimal numerical instability
+
+
+Limitations:
+
+- More computationally expensive (4 function evaluations per step)
+
+- May still struggle with extremely stiff or oscillatory equations
+
+```{r rk4}
+rk4_step <- function(t, y, h) {
+  k1 <- f(t, y)
+  k2 <- f(t + h/2, y + h*k1/2)
+  k3 <- f(t + h/2, y + h*k2/2)
+  k4 <- f(t + h,   y + h*k3)
+  y + (h/6) * (k1 + 2*k2 + 2*k3 + k4)
+}
+
+y_rk4 <- numeric(N); y_rk4[1] <- 1
+for (i in 1:(N-1)) {
+  y_rk4[i+1] <- rk4_step(t[i], y_rk4[i], h)
+}
+
+rk4_df <- data.frame(t = t,
+                     RK4 = y_rk4,
+                     Exact = y_exact,
+                     RK4_abs_err = abs(y_rk4 - y_exact))
+
+kable(head(rk4_df, 8), digits = 10, caption = "RK4 results (first rows)")
+kable(tail(rk4_df, 8), digits = 10, caption = "RK4 results (last rows)")
+```
+
+```{r rk4-plot, fig.cap="RK4 vs Exact"}
+plot(t, y_exact, type = "l", lwd = 2, xlab = "t", ylab = "y(t)",
+     main = "RK4 vs Exact")
+lines(t, y_rk4, col = 2, lwd = 2, lty = 2)
+legend("topleft", bty = "n", c("Exact","RK4"), col = c(1,2), lwd = 2, lty = c(1,2))
+```
+
+---
+
+## V. All Methods Together
+
+```{r all-methods, fig.cap="All four numerical solutions vs Exact"}
+plot(t, y_exact, type = "l", lwd = 2, xlab = "t", ylab = "y(t)",
+     main = "All Methods (h = 0.1)")
+lines(t, y_heun, col = 4, lwd = 2)
+lines(t, y_ral,  col = 2, lwd = 2, lty = 2)
+lines(t, y_pc,   col = 3, lwd = 2, lty = 3)
+lines(t, y_rk4,  col = 6, lwd = 2, lty = 4)
+legend("topleft", bty = "n",
+       legend = c("Exact","Heun","Ralston","PECE","RK4"),
+       col = c(1,4,2,3,6), lwd = 2, lty = c(1,1,2,3,4))
+```
+
+### - Absolute Error Comparison
+
+```{r error-comparison, fig.cap="Absolute errors vs Exact"}
+err_heun <- abs(y_heun - y_exact)
+err_ral  <- abs(y_ral  - y_exact)
+err_pc   <- abs(y_pc   - y_exact)
+err_rk4  <- abs(y_rk4  - y_exact)
+
+plot(t, err_heun, type = "l", lwd = 2,
+     xlab = "t", ylab = "Absolute error", main = "Absolute Errors (h = 0.1)")
+lines(t, err_ral, col = 2, lwd = 2, lty = 2)
+lines(t, err_pc,  col = 3, lwd = 2, lty = 3)
+lines(t, err_rk4, col = 6, lwd = 2, lty = 4)
+legend("topleft", bty = "n",
+       legend = c("Heun","Ralston","PECE","RK4"),
+       col = c(1,2,3,6), lwd = 2, lty = c(1,2,3,4))
+```
+
+### - Combined Results Table
+
+```{r combined-table}
+results <- data.frame(
+  t = t,
+  Heun = y_heun,
+  Ralston = y_ral,
+  PECE = y_pc,
+  RK4 = y_rk4,
+  Exact = y_exact,
+  Heun_abs_err = err_heun,
+  Ralston_abs_err = err_ral,
+  PECE_abs_err = err_pc,
+  RK4_abs_err = err_rk4
+)
+kable(head(results, 10), digits = 10, caption = "Combined (first 10 rows)")
+```
+
+# VI. Summary and Conclusions
+
+Higher order methods (RK4, PECE) yield significantly lower absolute errors compared to second-order methods (Heun, Ralston) for the same step size (h=0.1). RK4 demonstrates the best accuracy, followed closely by the predictor-corrector method. The order of the numerical method directly influences the error behavior, with higher-order methods reducing the error more rapidly as the step size decreases.
+
+The four methods differ in how they approximate the slope over each step. Heun’s method applies a simple average between the initial and predicted slopes, while Ralston’s method modifies the weighting (1/3, 2/3) to minimize the local truncation error. The Predictor–Corrector (PECE) algorithm employs an explicit Euler predictor followed by a trapezoidal corrector; when only one correction is applied, it's identical to Heun’s method, although iterative or multistep variants can enhance stability. The RK4 method combines four weighted slope evaluations (1 : 2 : 2 : 1) to match the Taylor series of the exact solution through terms of order $h^4$.
+
+```{r}
+
+order_table <- data.frame(
+  "Order (p)" = c(1, 2, 4),
+  "Error Behavior" = c("E ~ h", "E ~ h^2", "E ~ h^4"),
+  "Example Method" = c("Euler", "Heun / Ralston / PECE", "Runge–Kutta 4th (RK4)"),
+  "Effect of Halving Step (h → h/2)" = c("Error ÷ 2", "Error ÷ 4", "Error ÷ 16")
+)
+
+kable(order_table,
+      caption = "Relation between Method Order, Error Behavior, and Step Size Effect",
+      align = "c")
+```
+
